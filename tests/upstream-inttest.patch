@@ -44,3 +44,15 @@ index 8c7f2fc..25cfcd6 100644
 +	h.WaitQueue(t, archive, "extracted", harness.ExtractTimeout)
  	assertExtractedMarker(t, watch)
  }
+diff --git a/test/ui/dashboard_test.go b/test/ui/dashboard_test.go
+--- a/test/ui/dashboard_test.go
++++ b/test/ui/dashboard_test.go
+@@ -44,7 +44,7 @@ func TestDashboardShowsStarrDownload(t *testing.T) {
+ 	})
+ 
+ 	ctx := browser.Open(t, h.BaseURL()+"/")
+-	browser.WaitText(ctx, t, "Overview", 15*time.Second)
++	browser.WaitText(ctx, t, "Tracked items", 15*time.Second)
+ 	// The activity path button renders the queue id. For Starr that id is the
+ 	// release title, and the download folder uses the same name.
+ 	browser.WaitText(ctx, t, title, harness.ExtractTimeout)
