@@ -14,6 +14,15 @@ Local builds: `make` / `make build`, `make generate`, `make docker`, `make dev`.
 
 `fork.yml` is `workflow_dispatch` plus `v*` tags. It builds `Dockerfile` and pushes `ghcr.io/<owner>/<repo>` (`linux/amd64`, `linux/arm64`). Dispatch can skip the push. Tagged builds also get `latest` plus semver tags. No Apple/Windows signing, packagecloud, or AUR.
 
+## Fork container image
+
+The private fork's `fork-docker` workflow builds and publishes the GHCR image.
+A manual run normally publishes the commit SHA and the `dev` tag. After CI
+passes on the default branch, dispatch `fork-docker` from that branch with
+`push` and `publish_latest` enabled to refresh the `latest` image used on Forge.
+The workflow keeps `latest` off for manual runs from other branches. Version
+tags still publish `latest` through the existing tagged workflow.
+
 ## Channels
 
 `release.yml` runs only when `github.repository == 'Unpackerr/unpackerr'`. It maps the GitHub event to a `CHANNEL` env that `.goreleaser.yaml` reads (`dockers_v2.disable`, packagecloud repo, unstable upload). `--nightly` is a GoReleaser flag: it bumps the version and turns off GitHub Releases / AUR.
