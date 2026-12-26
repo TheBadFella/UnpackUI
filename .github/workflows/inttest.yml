@@ -52,7 +52,8 @@ jobs:
         working-directory: inttest
         env:
           UNPACKERR_BIN: ${{ github.workspace }}/unpackerr
-        run: go test -tags=integration -timeout 5m -count=1 -v ./test/...
+        # The tests mostly wait on the app's timers, so run more than one per core.
+        run: go test -tags=integration -timeout 5m -count=1 -parallel 12 -v ./test/...
       - name: Browser tests
         working-directory: inttest
         env:
