@@ -3,7 +3,7 @@
 # Official Unpackerr/unpackerr releases copy a prebuilt binary via
 # init/docker/Dockerfile.goreleaser.
 
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 
 # Node is required: go generate ./frontend runs npm ci + vite (embedded SPA).
 RUN apk add --no-cache git nodejs npm
@@ -45,7 +45,7 @@ RUN GOARM="${TARGETVARIANT#v}" go build -trimpath -tags osusergo,netgo \
     -X golift.io/version.BuildUser=${BUILD_USER}" \
     -o /unpackerr
 
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 RUN apk add --no-cache ca-certificates openssl tzdata curl jq
 

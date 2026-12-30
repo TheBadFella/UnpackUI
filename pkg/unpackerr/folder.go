@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -116,7 +117,8 @@ func (u *Unpackerr) extractTrackedItem(name string, folder *Folder, now time.Tim
 		return
 	}
 
-	u.folders.Remove(name) // stop the fs watcher(s).
+	u.folders.Snapshot(name) // before extracting, so content added meanwhile counts as new.
+	u.folders.Remove(name)   // stop the fs watcher(s).
 	// update status.
 	u.folders.Folders[name].Updated = now
 	u.folders.Folders[name].Status = QUEUED
@@ -156,6 +158,7 @@ func (u *Unpackerr) queueFolderExtract(
 	name string, folder *Folder, exclude []string, item *Extract,
 ) (int, error) {
 	queueSize, err := u.Extract(&xtractr.Xtract{
+		SkipExtensions:   u.SkipExtensions,
 		Password:         u.getPasswordFromPath(name),
 		Passwords:        u.Passwords,
 		Name:             name,
@@ -453,7 +456,14 @@ func (u *Unpackerr) finishFolderExtractWork(
 
 	u.updateMetrics(resp, FolderString, configPath)
 
-	return u.handleRemnants(resp, preFiles, retries)
+	status, remnants := u.handleRemnants(resp, preFiles, retries)
+	u.folders.AddExtracted(resp.X.Name, resp.NewFiles) // some files may be in place after an error, too.
+
+	if !remnants && resp.Error == nil {
+		u.folders.Done(resp.X.Name)
+	}
+
+	return status, remnants
 }
 
 // commitFolderExtract applies remnant/error/success status under History.mu.
@@ -474,8 +484,17 @@ func (u *Unpackerr) commitFolderExtract(folder *Folder, resp *xtractr.Response, 
 	}
 
 	folder.Archives = resp.Archives
-	folder.Status = EXTRACTED
+	folder.Retained = resp.Retained
 	folder.Files = resp.NewFiles
+
+	// Directories and logs can appear in NewFiles without a payload. An
+	// outer archive retained for a skipped child can still produce a movie.
+	if len(resp.Skipped) > 0 && resp.Size == 0 && len(deletableArchives(resp.Archives, resp.Retained)) == 0 {
+		folder.Status = EXTRACTEDNOTHING
+		return
+	}
+
+	folder.Status = EXTRACTED
 }
 
 func (u *Unpackerr) finishFolderRemnants(folder *Folder, resp *xtractr.Response, status ExtractStatus) {
@@ -655,11 +674,16 @@ func (u *Unpackerr) checkWaitingFolder(name string, folder *Folder, now time.Tim
 		return
 	}
 
-	if folder.Config != nil && folder.Config.SkipEmpty && u.folderArchiveCount(name, folder) == 0 {
-		u.Printf("[Folder] Skipping empty folder: %s", name)
-		u.dropFolderUnqueued(name)
+	if folder.Config != nil && folder.Config.SkipEmpty {
+		u.folders.Snapshot(name) // before the count, so an archive that shows up now is new.
 
-		return
+		if u.folderArchiveCount(name, folder) == 0 {
+			u.Printf("[Folder] Skipping empty folder: %s", name)
+			u.folders.Done(name)
+			u.dropFolderUnqueued(name)
+
+			return
+		}
 	}
 
 	u.extractTrackedItem(name, folder, now)
@@ -680,6 +704,7 @@ func (u *Unpackerr) checkFolderStats(now time.Time) {
 				u.deleteExtract(name)
 				u.notifyQueueLocked()
 				u.unlockHistory()
+				u.folders.Done(name)
 				delete(u.folders.Folders, name)
 				u.recoveryClearFolder(name)
 			}
@@ -690,6 +715,7 @@ func (u *Unpackerr) checkFolderStats(now time.Time) {
 			u.lockHistory()
 			u.updateQueueStatus(&newStatus{Name: name, Status: DELETED, Resp: nil}, now, false)
 			u.unlockHistory()
+			u.finishRestored(name, folder)
 			u.recoveryClearFolder(name)
 			delete(u.folders.Folders, name)
 		case EXTRACTED == folder.Status && elapsed >= folder.Config.DeleteAfter.Duration:
@@ -705,6 +731,7 @@ func (u *Unpackerr) checkFailedFolder(name string, folder *Folder, now time.Time
 		u.copyFolderRetriesLocked(name, folder)
 		u.updateQueueStatus(&newStatus{Name: name, Status: DELETED, Resp: nil}, now, true)
 		u.unlockHistory()
+		u.folders.Done(name)
 		u.recoveryClearFolder(name)
 		delete(u.folders.Folders, name)
 		u.Printf("[Folder] Remnant left in place (remnant_action=off), giving up: %s", name)
@@ -736,6 +763,7 @@ func (u *Unpackerr) checkFailedFolder(name string, folder *Folder, now time.Time
 		u.copyFolderRetriesLocked(name, folder)
 		u.updateQueueStatus(&newStatus{Name: name, Status: DELETED, Resp: nil}, now, true)
 		u.unlockHistory()
+		u.folders.Done(name)
 		u.recoveryClearFolder(name)
 		delete(u.folders.Folders, name)
 		u.Printf("[Folder] Retries exhausted (%d/%d), giving up: %s", folder.Retries, u.maxRetries(), name)
@@ -744,6 +772,8 @@ func (u *Unpackerr) checkFailedFolder(name string, folder *Folder, now time.Time
 
 //nolint:wsl_v5
 func (u *Unpackerr) deleteAfterReached(name string, now time.Time, folder *Folder) {
+	u.finishRestored(name, folder) // before the deletes below, they cause poll events.
+
 	var webhook bool
 
 	var purgeRoot string
@@ -765,14 +795,15 @@ func (u *Unpackerr) deleteAfterReached(name string, now time.Time, folder *Folde
 				Paths:            delPaths,
 				PurgeEmptyParent: purgeRoot != "",
 				PurgeEmptyRoot:   purgeRoot,
+				Watched:          name,
 			})
 			webhook = true
 		}
 	}
 
 	if folder.Config.DeleteOrig {
-		delOrig := folder.Archives.List()
-		if len(delOrig) == 0 && !folder.Config.MoveBack {
+		delOrig := deletableArchives(folder.Archives, folder.Retained)
+		if len(delOrig) == 0 && !folder.Config.MoveBack && len(folder.Retained) == 0 {
 			delOrig = []string{name}
 		}
 
@@ -781,6 +812,7 @@ func (u *Unpackerr) deleteAfterReached(name string, now time.Time, folder *Folde
 				Paths:            delOrig,
 				PurgeEmptyParent: purgeRoot != "",
 				PurgeEmptyRoot:   purgeRoot,
+				Watched:          name,
 			})
 			webhook = true
 		}
@@ -792,6 +824,20 @@ func (u *Unpackerr) deleteAfterReached(name string, now time.Time, folder *Folde
 	// Folder reached delete delay (after extraction), nuke it.
 	u.recoveryClearFolder(name)
 	delete(u.folders.Folders, name)
+}
+
+// finishRestored records an item that was extracted before a restart.
+// The record is only kept in memory. With move_back, the restored file lists tell
+// what was there and what was extracted. Without it, use what is there now.
+func (u *Unpackerr) finishRestored(name string, folder *Folder) {
+	switch {
+	case u.folders.Finished(name):
+	case folder.Config.MoveBack:
+		known := slices.Collect(maps.Keys(folder.PreFiles))
+		u.folders.Finish(name, append(known, folder.Files...))
+	default:
+		u.folders.Done(name)
+	}
 }
 
 type newStatus struct {

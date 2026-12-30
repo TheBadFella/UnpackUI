@@ -91,6 +91,8 @@
     "LoadingApi": "Cargando el explorador de la API…",
     "AdminAll": "admin (todo)",
     "AdminBuiltin": "El rol admin integrado lo concede todo y no se puede editar.",
+    "AdminOnly": "solo admin",
+    "RunsCommands": "ejecuta comandos",
     "NoPermissionsSelected": "Ninguno seleccionado",
     "UiPasswordHelp": "El navegador calcula el hash de la nueva contraseña igual que en el inicio de sesión y solo envía el resumen. La contraseña actual es necesaria para cambiar la autenticación mientras la contraseña local está activa.",
     "UiPasswordEmpty": "(vacío — definido por el entorno)",
@@ -529,6 +531,11 @@
           "0": "(sin historial)"
         }
       },
+      "skipExtensions": {
+        "label": "Extensiones que se omiten",
+        "description": "Omitir los archivos y enlaces que coincidan y extraer el resto del contenido.",
+        "tooltip": "Separa las extensiones con comas, por ejemplo exe, lnk, ps1. Se comprueba la última extensión sin distinguir mayúsculas de minúsculas. Se aplica a las aplicaciones y carpetas vigiladas, incluso en extracciones anidadas. Deja el campo vacío para permitir todas las extensiones."
+      },
       "remnantAction": {
         "label": "Acción con restos",
         "description": "Qué hacer cuando un archivo sobrante bloquea una extracción.",
@@ -628,9 +635,9 @@
         "tooltip": "Permite confiar en X-Forwarded-For en los registros HTTP. Ejemplo: 127.0.0.1/32 o 10.1.2.0/24."
       },
       "wsOrigins": {
-        "label": "Orígenes WebSocket",
-        "description": "Hosts Origin extra que pueden abrir el socket de la UI en vivo, uno por línea.",
-        "tooltip": "Vacío mantiene same-origin, que es lo que necesita la UI embebida. Añade un host cuando el navegador está en otro origen, por ejemplo localhost:5173. No uses * salvo que quieras permitir cualquier sitio."
+        "label": "Orígenes de confianza",
+        "description": "Hosts Origin extra que pueden abrir el socket de la UI en vivo y enviar escrituras, uno por línea.",
+        "tooltip": "Vacío mantiene same-origin, que es lo que necesita la UI embebida. Añade un host cuando el navegador está en otro origen, por ejemplo localhost:5173. Un origen coincidente también puede iniciar sesión y guardar la configuración. No uses * salvo que quieras permitir cualquier sitio."
       },
       "keyName": {
         "label": "Nombre",
@@ -999,7 +1006,7 @@
         },
         "custom": {
           "label": "Apodo",
-          "description": "Disponible en la plantilla personalizada como nickname.",
+          "description": "Disponible en la plantilla personalizada como {{nickname}}.",
           "tooltip": "Úsalo como espere tu plantilla."
         }
       },
@@ -1024,7 +1031,7 @@
         },
         "custom": {
           "label": "Canal",
-          "description": "Disponible en la plantilla personalizada como channel.",
+          "description": "Disponible en la plantilla personalizada como {{channel}}.",
           "tooltip": "Úsalo como espere tu plantilla."
         }
       },
@@ -1044,7 +1051,7 @@
         },
         "custom": {
           "label": "Token",
-          "description": "Disponible en la plantilla personalizada como token.",
+          "description": "Disponible en la plantilla personalizada como {{token}}.",
           "tooltip": "Úsalo como espere tu plantilla."
         }
       },
@@ -1062,7 +1069,7 @@
       "templatePath": {
         "label": "Archivo de plantilla",
         "description": "Archivo de plantilla Go personalizado en lugar de una integrada.",
-        "tooltip": "Se usa cuando Plantilla es Automático. Una plantilla con nombre ignora este archivo."
+        "tooltip": "Se usa cuando Plantilla es Automático. Una plantilla con nombre ignora este archivo.\n\nEl archivo es un text/template de Go. Estas llamadas están disponibles:\n\n`{{name}}` es el nombre de este gancho.\n\n`{{nickname}}` es el campo Apodo.\n\n`{{channel}}` es el campo Canal.\n\n`{{token}}` es el campo Token.\n\n`{{encode .Path}}` codifica un valor en JSON y conserva las comillas. `/this/is/a/path` pasa a ser `\"/this/is/a/path\"`.\n\n`{{rawencode .Path}}` codifica una cadena en JSON y quita las comillas. `/this/is/a/path` sigue siendo `/this/is/a/path`.\n\n`{{formencode .Title}}` codifica un valor para una URL. `Cool Show` pasa a ser `Cool+Show`.\n\n`{{htmlencode .App}}` escapa HTML. `Tom & Jerry` pasa a ser `Tom &amp; Jerry`.\n\n`{{humanbytes .Data.Bytes}}` formatea un número de bytes. `1536` pasa a ser `1.5KiB`.\n\n`{{timestamp .Time}}` formatea una hora en RFC3339. La hora de ejemplo es `2026-12-13T18:00:00Z`.\n\n`{{$s := separator \", \"}}{{range .Data.Files}}{{call $s}}{{.}}{{end}}` une una lista y omite el separador antes del primer elemento. Dos archivos imprimen `a.mkv, b.mkv`.\n\n`.Data` no está hasta que empieza la extracción. Envuelve `{{humanbytes .Data.Bytes}}` y `{{range .Data.Files}}` en `{{if .Data}}`."
       },
       "advanced": "Avanzado",
       "chip": {

@@ -158,7 +158,7 @@ Any string field `cnfgfile` walks can be `filepath:/abs/or/~/path`. At startup a
 
 **Disk and `fileConfig` keep the prefix.** GET file returns that string, TOML writes that string, live client uses the file contents. That was a real bug in the first PUT stack: round-trip kept `filepath:` on disk but published the literal to the Starr client.
 
-**PUT may add or change a `filepath:`.** The live copy is expanded (`expandFilepaths` / `expandPasswords` / `expandCryptPassFile`). Disk and `fileConfig` keep the prefix. Replacing `filepath:` with a literal (or omitting it) is allowed. A missing or empty secret file is 400. Starr `/test` and hook `/test` expand `filepath:` on the submitted fields the same way.
+**PUT may add or change a `filepath:` only for a caller with `*`.** A custom role may keep a `filepath:` that the stored file config already has on that slug and field, and may replace it with a literal. A new or changed `filepath:`, webhook `templatePath`, or general `logFile` is 403. Disk and `fileConfig` keep the prefix. A missing or empty secret file is 400. Starr `/test` and hook `/test` expand `filepath:` on the submitted fields the same way, after the same file-reference check.
 
 Archive passwords: expansion is `expandPasswords` (newline split). Other fields: `expandFilepaths` (`cnfgfile.Parse`).
 
@@ -199,7 +199,7 @@ Live GET of Starr / folders / hooks includes env-created slugs and **redacts ins
 
 ### PUT `/api/config/{section}`
 
-Permission: `config:{section}:write`.
+Permission: `config:{section}:write`. The `webserver` section also requires `*`. A caller without `*` cannot add a file reference or change the URL of an instance that still has a `filepath:` value or an env override.
 
 Body **replaces** the section (not patch). Workflow the UI is built for: GET file → edit → PUT.
 
@@ -240,7 +240,7 @@ Reply:
 
 ### POST `/api/config/{section}/test`
 
-Permission: `config:{section}:write` (same as PUT). Does not persist.
+Permission: `config:{section}:write` (same as PUT). Does not persist. A caller without `*` cannot introduce a new file reference. If the posted URL differs from the live instance, the probe uses only the posted values and does not reuse stored secrets.
 
 **Starr** (`sonarr` / `radarr` / `lidarr` / `readarr`): POST the current form `url`, `apiKey`, `valid_ssl`, `timeout`, and `slug`. Blank URL/API key are filled from the **live** instance matching `slug` (env-only / redacted GET). A new Starr client is built; live `Queue` is not mutated. Reply is `{queued, retrieved, torrents, nzbs, other?, elapsed}` (`elapsed` is a Go duration, rounded to 1ms). Bad URL/key is **400**. Remote GetQueue errors are **424** `{error, elapsed}`.
 
@@ -290,7 +290,7 @@ Index is `GET {urlbase}{$}` so `GET /` is not a ServeMux prefix match (that woul
 | POST | `{urlbase}api/browse` | yes | `system:browse:write` | `{path}`; folder `MkdirAll` 0755 (existing folders succeed) |
 | POST | `{urlbase}api/browse/template` | yes | `system:browse:write` | `{path, template}`; writes `unpackerr-webhook-<template>.tmpl` (0644) with the built-in Go template; basename must match; 409 if the file exists |
 | GET | `{urlbase}api/config/help` | yes | any auth | English field help from definitions.yml |
-| GET | `{urlbase}api/config/env` | yes | any auth | UN_* overlays from startup; secret values blank unless `*`; `WEBSERVER_UI_PASSWORD` always blank (key kept so the UI can lock the field) |
+| GET | `{urlbase}api/config/env` | yes | any auth | UN_* overlays from startup. Callers without `*` see only keys for sections they can read. Secret values blank unless `*`; `WEBSERVER_UI_PASSWORD` always blank (key kept so the UI can lock the field). Unknown keys are admin-only |
 | GET | `{urlbase}api/config/{section}` | yes | `config:{section}:read` | File snapshot |
 | GET | `{urlbase}api/config/{section}/live` | yes | `config:{section}:read` | Running copy |
 | PUT | `{urlbase}api/config/{section}` | yes | `config:{section}:write` | Replace section |
@@ -313,6 +313,8 @@ Order in `authenticate`:
 3. Proxy `webauth` / header auth if `ui_password` is that type **and** `RemoteAddr` is in `upstreams`
 4. Session cookie (login). Session identity gets **all** permissions and the generated/admin API key in `authInfo.apiKey`. A leftover password session is **not** used when `ui_password` is `webauth` or `noauth`.
 
+Unsafe methods (`POST`, `PUT`, and the rest except `GET`, `HEAD`, and `OPTIONS`) are rejected with **403** when the browser marks them cross-origin (`Sec-Fetch-Site` or an `Origin` whose host differs from `Host`). The rejection is written to the HTTP access log. Requests with neither header still pass, so curl and API clients keep working. An `Origin` that matches a `ws_origins` entry is accepted too, using the same case-insensitive `path.Match` rules as `GET /ws`. That covers a reverse proxy that rewrites `Host`. A matching origin may change state, and `*` allows every origin to do so.
+
 `noauth` is a `ui_password` type for the UI, not “skip API auth”.
 
 `webauth` requires the username header. `ui_role_header` empty keeps those proxy users as admin. Once a header name is set, matching values are built-in `admin` or a `[webserver.roles]` name (comma, semicolon, pipe, or space lists are unioned; extra IdP groups are ignored). Missing, empty, or no match is **401**, not admin. `noauth` ignores `ui_role_header`; its username header is optional identity only.
@@ -331,7 +333,7 @@ First start with listen enabled and no password: generate one, print once, hash,
 
 System: `system:{stats,info,queue,history,metrics,headers,browse}:read`, `system:{queue,history,browse}:write`.
 
-Config: `config:{section}:read`, `config:{section}:write` for each section above.
+Config: `config:{section}:read`, `config:{section}:write` for each section above. `config:webserver:write` is still accepted in a custom role so old configs load, but webserver writes require `*`. Startup logs a warning when a role lists that permission.
 
 Custom roles are a map of name → permission list. Env for roles is picky: do **not** set `UN_WEBSERVER_ROLES` itself. Use `UN_WEBSERVER_ROLES_<name>_PERMISSIONS_0=…`.
 

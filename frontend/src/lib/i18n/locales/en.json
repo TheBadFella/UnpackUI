@@ -91,6 +91,8 @@
     "LoadingApi": "Loading API explorer…",
     "AdminAll": "admin (all)",
     "AdminBuiltin": "The built-in admin role grants everything and cannot be edited.",
+    "AdminOnly": "admin only",
+    "RunsCommands": "runs commands",
     "NoPermissionsSelected": "None selected",
     "UiPasswordHelp": "The browser hashes the new password the same way as login and sends only the digest. The current password is required to change authentication while local password auth is on.",
     "UiPasswordEmpty": "(empty — set via environment)",
@@ -529,6 +531,11 @@
           "0": "(no history)"
         }
       },
+      "skipExtensions": {
+        "label": "Extensions to skip",
+        "description": "Skip matching files and links and extract the rest of the archive.",
+        "tooltip": "Separate extensions with commas, for example exe, lnk, ps1. The final extension is matched regardless of case. Applies to apps and watched folders, including nested extractions. Leave blank to allow all extensions."
+      },
       "remnantAction": {
         "label": "Remnant action",
         "description": "What to do when a leftover file blocks an extract.",
@@ -628,9 +635,9 @@
         "tooltip": "Lets X-Forwarded-For be trusted in HTTP logs. Example: 127.0.0.1/32 or 10.1.2.0/24."
       },
       "wsOrigins": {
-        "label": "WebSocket origins",
-        "description": "Extra Origin hosts allowed to open the live UI socket, one per line.",
-        "tooltip": "Empty keeps same-origin, which is what the embedded UI needs. Add a host when the browser is on another origin, for example localhost:5173. Do not use * unless you mean to allow every site."
+        "label": "Trusted origins",
+        "description": "Extra Origin hosts allowed to open the live UI socket and send writes, one per line.",
+        "tooltip": "Empty keeps same-origin, which is what the embedded UI needs. Add a host when the browser is on another origin, for example localhost:5173. A matching origin may also log in and save config. Do not use * unless you mean to allow every site."
       },
       "keyName": {
         "label": "Name",
@@ -999,7 +1006,7 @@
         },
         "custom": {
           "label": "Nickname",
-          "description": "Available to the custom template as nickname.",
+          "description": "Available to the custom template as {{nickname}}.",
           "tooltip": "Use this however your template expects."
         }
       },
@@ -1024,7 +1031,7 @@
         },
         "custom": {
           "label": "Channel",
-          "description": "Available to the custom template as channel.",
+          "description": "Available to the custom template as {{channel}}.",
           "tooltip": "Use this however your template expects."
         }
       },
@@ -1044,7 +1051,7 @@
         },
         "custom": {
           "label": "Token",
-          "description": "Available to the custom template as token.",
+          "description": "Available to the custom template as {{token}}.",
           "tooltip": "Use this however your template expects."
         }
       },
@@ -1062,7 +1069,7 @@
       "templatePath": {
         "label": "Template file",
         "description": "Custom Go template file instead of a built-in template.",
-        "tooltip": "Used when Template is Automatic. A named Template ignores this file."
+        "tooltip": "Used when Template is Automatic. A named Template ignores this file.\n\nThe file is a Go text/template. These calls are available:\n\n`{{name}}` is this hook's name.\n\n`{{nickname}}` is the Nickname field.\n\n`{{channel}}` is the Channel field.\n\n`{{token}}` is the Token field.\n\n`{{encode .Path}}` JSON-encodes a value and keeps the quotes. `/this/is/a/path` becomes `\"/this/is/a/path\"`.\n\n`{{rawencode .Path}}` JSON-encodes a string and drops the quotes. `/this/is/a/path` stays `/this/is/a/path`.\n\n`{{formencode .Title}}` URL-encodes a value. `Cool Show` becomes `Cool+Show`.\n\n`{{htmlencode .App}}` escapes HTML. `Tom & Jerry` becomes `Tom &amp; Jerry`.\n\n`{{humanbytes .Data.Bytes}}` formats a byte count. `1536` becomes `1.5KiB`.\n\n`{{timestamp .Time}}` formats a time as RFC3339. The sample time is `2026-12-13T18:00:00Z`.\n\n`{{$s := separator \", \"}}{{range .Data.Files}}{{call $s}}{{.}}{{end}}` joins a list and skips the separator before the first item. Two files print `a.mkv, b.mkv`.\n\n`.Data` is absent until extraction starts. Wrap `{{humanbytes .Data.Bytes}}` and `{{range .Data.Files}}` in `{{if .Data}}`."
       },
       "advanced": "Advanced",
       "chip": {

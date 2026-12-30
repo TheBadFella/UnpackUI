@@ -48,6 +48,13 @@ linters:
             - gopkg.in/yaml.v3
             - code.cloudfoundry.org/bytefmt
             - github.com/dromara/carbon/v2
+    gosec:
+      excludes:
+        # Extract, browse, log, and generated files use 0755/0644 so other
+        # apps can read them. Config, history, and log files already use 0600.
+        - G301
+        - G302
+        - G306
 
   exclusions:
     generated: lax

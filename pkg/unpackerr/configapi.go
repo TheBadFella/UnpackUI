@@ -9,6 +9,8 @@ import (
 
 // generalConfig is the top-level Config fields that are not nested app lists.
 type generalConfig struct {
+	SkipExtensions StringSlice `json:"skipExtensions"`
+
 	Debug         bool          `json:"debug"`
 	Quiet         bool          `json:"quiet"`
 	Activity      bool          `json:"activity"`
@@ -55,6 +57,13 @@ func (u *Unpackerr) requireConfigPerm(write bool, next http.HandlerFunc) http.Ha
 
 		info, _ := request.Context().Value(authCtxKey).(authInfo)
 		if !info.allows(perm) {
+			writeJSON(response, http.StatusForbidden, map[string]string{"error": "forbidden"})
+			return
+		}
+
+		// The webserver section holds API keys, roles, upstreams, and pprof.
+		// A custom role with config:webserver:write still cannot change it.
+		if write && section == SectionWebserver && !info.allows(PermAll) {
 			writeJSON(response, http.StatusForbidden, map[string]string{"error": "forbidden"})
 			return
 		}
@@ -166,6 +175,8 @@ func generalConfigFrom(cfg *Config) generalConfig {
 		Progress:      cfg.Progress,
 		KeepHistory:   cfg.KeepHistory,
 		Passwords:     emptyIfNil(cfg.Passwords),
+
+		SkipExtensions: emptyIfNil(cfg.SkipExtensions),
 	}
 }
 
