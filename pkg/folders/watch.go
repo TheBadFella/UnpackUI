@@ -380,8 +380,7 @@ func (f *Folders) ProcessEvent(event *Event, now time.Time) []string {
 	if stat.IsDir() && f.isExtractDest(dirPath) {
 		f.Debugf("Folder: Ignored File Event (%s) '%s' (extract output)", event.Op, event.File)
 
-		f.Debugf("Folder: Removing Tracked Item: %v", dirPath)
-		delete(f.Folders, dirPath)
+		f.dropWaiting(dirPath)
 
 		return []string{dirPath}
 	}
@@ -416,6 +415,15 @@ func (f *Folders) ProcessEvent(event *Event, now time.Time) []string {
 	return []string{dirPath}
 }
 
+// dropWaiting stops tracking an item that has not started. Past WAITING the log is
+// from this item's own extraction (move_back), so keep it or delete_after never runs.
+func (f *Folders) dropWaiting(dirPath string) {
+	if folder, ok := f.Folders[dirPath]; ok && folder.Status == extract.WAITING {
+		f.Debugf("Folder: Removing Tracked Item: %v", dirPath)
+		delete(f.Folders, dirPath)
+	}
+}
+
 // handleUnreadableEvent drops a tracked item whose path can no longer be stat'd
 // (probably deleted) and reports the ignored event.
 func (f *Folders) handleUnreadableEvent(event *Event, dirPath string, err error) []string {
@@ -427,6 +435,8 @@ func (f *Folders) handleUnreadableEvent(event *Event, dirPath string, err error)
 		delete(f.Folders, dirPath)
 		f.Remove(dirPath)
 	}
+
+	f.forgetRecords(dirPath)
 
 	f.Debugf("Folder: Ignored File Event (%s) '%s' (unreadable): %v", event.Op, event.File, err)
 
@@ -541,6 +551,13 @@ func (f *Folders) saveEvent(event *Event, dirPath string, now time.Time, refresh
 		}
 		return
 	}
+
+	if f.nothingNew(dirPath) {
+		f.Debugf("Folder: Ignored File Event (%s) '%s' (already extracted)", event.Op, event.File)
+		return
+	}
+
+	delete(f.records, dirPath)
 
 	if err := f.Add(dirPath); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {

@@ -125,6 +125,9 @@ type fileDeleteReq struct {
 	// PurgeEmptyRoot, when set with PurgeEmptyParent, allows purging empty parent dirs
 	// up to and including this path (e.g. the Starr app download folder). Stops above this root.
 	PurgeEmptyRoot string
+	// Watched is the watched item these paths belong to. The folder tracker checks
+	// if it is gone after the delete.
+	Watched string
 }
 
 // Logger provides a struct we can pass into other packages.
@@ -250,6 +253,8 @@ func Start() error {
 		return err
 	}
 
+	unpackerr.warnWebserverWriteRoles()
+
 	if err := unpackerr.validateApps(); err != nil {
 		return err
 	}
@@ -327,6 +332,17 @@ func (u *Unpackerr) deleteRequest(input *fileDeleteReq) {
 		u.removeEmptyFolders(folders)
 	} else {
 		u.DeleteFiles(input.Paths...)
+	}
+
+	if input.Watched != "" {
+		// The tracker belongs to the main loop. Do not wait for it here: it may be
+		// waiting for room in delChan.
+		go func() {
+			u.taskChan <- &mainTask{result: make(chan error, 1), fn: func() error {
+				u.folders.Deleted(input.Watched)
+				return nil
+			}}
+		}()
 	}
 
 	if !input.PurgeEmptyParent {
